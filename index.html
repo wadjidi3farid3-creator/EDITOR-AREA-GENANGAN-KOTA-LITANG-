@@ -1,0 +1,171 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EDITOR v3.2 - GARIS + PENAMPANG + LAYER KML</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,sans-serif}#map{height:100%;width:100%;background:#fff}
+/* ===== POSISI PROPORSIONAL v3.2 - hanya angka posisi yang diubah dari v3 asli ===== */
+:root{--top-h:52px;--side-w:min(340px,85vw);--side-gap:10px}
+/* Topbar: di atas sendiri, tidak ditimpa panel lain */
+#top{position:absolute;z-index:1000;top:10px;left:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap}
+#top select,#top button{padding:10px 12px;border:0;border-radius:20px;background:#fff;box-shadow:0 1px 6px #0004;font-weight:700;font-size:14px;cursor:pointer}
+/* Info: di desktop digeser ke kanan Sidebar (left = lebar Sidebar + gap), di HP balik ke kiri */
+#info{position:absolute;z-index:999;top:60px;left:360px;right:10px;background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 1px 5px #0003;font-size:12px}
+#popInfo{display:none;position:absolute;z-index:998;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));background:#0b3d5e;color:#fff;padding:10px;border-radius:10px;font-size:13px}
+/* FAB Layer: di bawah Sidebar (Sidebar bottom-nya 60px, jadi FAB tidak ketiban) */
+#fabLayer{display:block;position:absolute;z-index:1000;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));border:0;background:#fff;box-shadow:0 1px 6px #0006;border-radius:26px;padding:13px 20px;font-size:15px;font-weight:bold;cursor:pointer}
+/* Sidebar Layer: top di bawah Topbar (60px), bottom di atas FAB (60px), lebar proporsional */
+#side{position:absolute;z-index:1001;top:60px;left:10px;width:var(--side-w);max-width:85vw;max-height:calc(100% - 120px);background:#fff;border-radius:8px;box-shadow:0 1px 6px #0004;display:flex;flex-direction:column;font-size:13px}
+#head{display:flex;align-items:center;justify-content:space-between;padding:7px 9px;border-bottom:1px solid #ddd}#head button{border:0;background:#eee;border-radius:5px;padding:3px 10px;cursor:pointer;font-weight:bold}
+#sbody{overflow:auto;padding:7px 8px;flex:1}#q{width:100%;padding:6px;border:1px solid #bbb;border-radius:5px;margin-bottom:5px;font-size:16px}#res{max-height:160px;overflow:auto}#res div{padding:4px 2px;cursor:pointer;border-bottom:1px solid #eee}
+.row{display:flex;align-items:flex-start;gap:4px;padding:2px 0}.arr{width:14px;cursor:pointer;flex:none;text-align:center}.lab{cursor:pointer;flex:1;overflow-wrap:anywhere}.row.dim .lab{opacity:.45}.kids{margin-left:14px;border-left:1px dotted #bbb;padding-left:4px}
+.btns{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.btns button{flex:1 1 45%;border:0;background:#eef2f7;padding:7px;border-radius:6px;font-weight:bold;cursor:pointer}
+#sheet{position:absolute;z-index:1002;left:0;right:0;bottom:0;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -2px 12px #0004;max-height:62vh;overflow:auto;display:none;padding:12px}#sheet.open{display:block}
+#sheet h3{margin:4px 0}#cvProf{width:100%;height:180px;border:1px solid #ddd;background:#fff;touch-action:manipulation}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #ddd;padding:4px}th{background:#f1f5f9}tr.klik{font-weight:700;background:#eff6ff}
+.lbl{background:#fff;border:1px solid #2563eb;color:#2563eb;border-radius:10px;padding:1px 6px;font-weight:700}.lbl.a{background:#2563eb;color:#fff}.lbl.b{background:#dc2626;color:#fff;border-color:#dc2626}.lbl.hl{background:#f59e0b;color:#fff;border-color:#f59e0b}
+.leaflet-popup-content{max-width:75vw;overflow-wrap:anywhere}.pp .desc{max-height:220px;overflow:auto;margin:4px 0}.pp img{max-width:100%}
+/* ===== HP (compact): PERSIS v3 asli - Sidebar jadi bottom-sheet, tidak menutup Topbar ===== */
+body.compact #side{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:100%;max-width:100%;max-height:62vh;max-height:62dvh;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+body.compact.sheet #side{display:flex}body.compact #close{display:inline-block}#close{display:none}
+body.compact #info{left:10px;top:60px}
+@media (orientation:landscape){body.compact #side{top:0;bottom:0;right:auto;width:min(50vw,360px);max-height:none;border-radius:0 12px 12px 0;padding-bottom:0}}
+@media (pointer:coarse){.row{align-items:center;min-height:44px}.row input{width:24px;height:24px;flex:none}.arr{width:34px;font-size:20px}.btns button{padding:13px 8px}#res div{padding:12px 4px}}
+</style></head><body><div id="map"></div>
+<div id="top"><select id="baseSel"><option value="Hybrid">Google Hybrid</option><option value="Map">Google Map</option></select><button id="btnTambah">+ Titik</button><button id="btnSelesai">Selesai</button><button id="btnUndo">Undo</button><button id="btnHapus">Hapus</button><button id="btnGPS">GPS</button><button id="btnSheet">Penampang</button><button id="btnSimpan">Simpan</button></div>
+<div id="info">Memuat GRID_FINAL.js + KML_LAYERS.js ...</div><div id="popInfo"></div>
+<button id="fabLayer">☰ Layer</button>
+<div id="side"><div id="head"><b>Layer KML/KMZ</b><span><button id="min">–</button><button id="close">✕ Tutup</button></span></div><div id="sbody"><input id="q" type="search" placeholder="Cari nama objek KML…"><div id="res"></div><div id="tree"></div><div class="btns"><button id="fitKML">⌖ Zoom KML</button><button id="allon">☑ Aktifkan Semua</button><button id="alloff">☐ Matikan Semua</button></div><div id="kmlMeta" style="margin-top:8px;font-size:12px;color:#555"></div></div></div>
+<div id="sheet"><h3>Penampang <span id="sheetSub" style="font-weight:400;font-size:12px;color:#555"></span> <button id="sheetClose" style="float:right">✕</button></h3><canvas id="cvProf" width="700" height="180"></canvas><p style="font-size:12px;color:#555">Tap grafik = lihat STA (x,y,z). Tap titik di peta / grafik = highlight. Baris tebal biru di tabel = titik klik.</p><div style="display:flex;gap:8px;flex-wrap:wrap;font-size:13px"><span>Panjang: <b id="stPanjang">-</b> m</span><span>Titik klik: <b id="stTitik">0</b></span><span>z min: <b id="stZmin">-</b></span><span>z max: <b id="stZmax">-</b></span></div><table><thead><tr><th>Jenis</th><th>STA (m)</th><th>x</th><th>y</th><th>z (m)</th></tr></thead><tbody id="tbProf"></tbody></table></div>
+<script src="GRID_FINAL.js"></script>
+<script src="KML_LAYERS.js"></script>
+<script>
+(function(){
+var info=document.getElementById('info');
+if(!window.L){info.textContent='Leaflet gagal dimuat. Cek internet.';return;}
+// ---- GRID: dukung 2 format GRID_FINAL.js: (a) GRID_HEADER+GRID_DATA (7B v2), (b) GRID_FINAL {header,grid} ----
+var GH=null, GD=null;
+if(window.GRID_HEADER&&window.GRID_DATA){GH=window.GRID_HEADER;GD=window.GRID_DATA;}
+else if(window.GRID_FINAL&&window.GRID_FINAL.header){GH=window.GRID_FINAL.header;GD=window.GRID_FINAL.grid;}
+else if(window.GRID_TILES){var ks=Object.keys(window.GRID_TILES);if(ks.length){var t0=window.GRID_TILES[ks[0]];GH=t0.header;GD=null;}}
+if(!GH){info.textContent='GRID_FINAL.js tidak ketemu / format tidak dikenal. Pastikan GRID_FINAL.js 1 folder sama EDITOR_v3.html.';return;}
+function bilinerTiles(x,y){
+  var keys=Object.keys(window.GRID_TILES);
+  for(var i=0;i<keys.length;i++){var d=window.GRID_TILES[keys[i]];var H=d.header;
+    if(x>=H.xmin_core&&x<=H.xmax_core&&y>=H.ymin_core&&y<=H.ymax_core){
+      var colF=(x-H.xmin_buf)/H.dx-0.5,rowF=(H.ymax_buf-y)/H.dy-0.5;var c0=Math.floor(colF),r0=Math.floor(rowF);var fx=colF-c0,fy=rowF-r0;
+      function gv(r,c){if(r<0||r>=H.nrows||c<0||c>=H.ncols)return null;var v=d.grid[r][c];return (v===H.nodata?null:v);}
+      var v00=gv(r0,c0),v01=gv(r0,c0+1),v10=gv(r0+1,c0),v11=gv(r0+1,c0+1);var vals=[v00,v01,v10,v11].filter(function(v){return v!==null});
+      if(!vals.length)return null;if(vals.length<4){var s=0;vals.forEach(function(v){s+=v});return s/vals.length;}
+      return v00*(1-fx)*(1-fy)+v01*fx*(1-fy)+v10*(1-fx)*fy+v11*fx*fy;
+    }}
+  return null;
+}
+function biliner(x,y){
+  if(window.GRID_TILES&&!GD)return bilinerTiles(x,y);
+  var H=GH;var colF=(x-H.xmin)/H.dx-0.5,rowF=(H.ymax-y)/H.dy-0.5;var c0=Math.floor(colF),r0=Math.floor(rowF);var fx=colF-c0,fy=rowF-r0;
+  function gv(r,c){if(r<0||r>=H.nrows||c<0||c>=H.ncols)return null;var v=GD[r][c];return (v===H.nodata?null:v);}
+  var v00=gv(r0,c0),v01=gv(r0,c0+1),v10=gv(r0+1,c0),v11=gv(r0+1,c0+1);var vals=[v00,v01,v10,v11].filter(function(v){return v!==null});
+  if(!vals.length)return null;if(vals.length<4){var s=0;vals.forEach(function(v){s+=v});return s/vals.length;}
+  return v00*(1-fx)*(1-fy)+v01*fx*(1-fy)+v10*(1-fx)*fy+v11*fx*fy;
+}
+function fmt(x){if(x==null||isNaN(x))return '-';var s=(Math.round(x*100)/100).toFixed(2).replace(/\.?0+$/,'').split('.'),a=s[0],t='',n=0;for(var q=a.length-1;q>=0;q--){t=a[q]+t;n++;if(n%3===0&&q>0)t='.'+t}return t+(s[1]?','+s[1]:'')}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function clean(html){var doc=new DOMParser().parseFromString('<div>'+html+'</div>','text/html'),r=doc.body.firstChild;
+r.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form').forEach(function(e){e.remove()});
+r.querySelectorAll('*').forEach(function(e){Array.from(e.attributes).forEach(function(a){var n=a.name.toLowerCase(),v=a.value.trim().toLowerCase();if(n.indexOf('on')===0||((n==='href'||n==='src')&&v.indexOf('javascript:')===0))e.removeAttribute(a.name)});if(e.tagName==='A'){e.setAttribute('target','_blank');e.setAttribute('rel','noopener')}});return r.innerHTML}
+function utmToLatLon(x,y){var zone=47,a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=0.9996,lon0=((zone-1)*6-180+3)*Math.PI/180;var xx=x-500000,yy=y;var M=yy/k0,mu=M/(a*(1-e2/4-3*e2*e2/64-5*Math.pow(e2,3)/256));var e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));var J1=3*e1/2-27*Math.pow(e1,3)/32,J2=21*e1*e1/16-55*Math.pow(e1,4)/32,J3=151*Math.pow(e1,3)/96,J4=1097*Math.pow(e1,4)/512;var fp=mu+J1*Math.sin(2*mu)+J2*Math.sin(4*mu)+J3*Math.sin(6*mu)+J4*Math.sin(8*mu);var C1=ep2*Math.cos(fp)*Math.cos(fp),T1=Math.tan(fp)*Math.tan(fp),N1=a/Math.sqrt(1-e2*Math.sin(fp)*Math.sin(fp)),R1=a*(1-e2)/Math.pow(1-e2*Math.sin(fp)*Math.sin(fp),1.5),D=xx/(N1*k0);var lat=fp-(N1*Math.tan(fp)/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*Math.pow(D,4)/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*Math.pow(D,6)/720);var lon=lon0+(D-(1+2*T1+C1)*Math.pow(D,3)/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*Math.pow(D,5)/120)/Math.cos(fp);return[lat*180/Math.PI,lon*180/Math.PI];}
+function latLonToUtm(lat,lon){var zone=47,a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=0.9996,lon0=((zone-1)*6-180+3)*Math.PI/180;var phi=lat*Math.PI/180,lam=lon*Math.PI/180;var N=a/Math.sqrt(1-e2*Math.sin(phi)*Math.sin(phi)),T=Math.tan(phi)*Math.tan(phi),C=ep2*Math.cos(phi)*Math.cos(phi),A=(lam-lon0)*Math.cos(phi);var M=a*((1-e2/4-3*e2*e2/64-5*Math.pow(e2,3)/256)*phi-(3*e2/8+3*e2*e2/32+45*Math.pow(e2,3)/1024)*Math.sin(2*phi)+(15*e2*e2/256+45*Math.pow(e2,3)/1024)*Math.sin(4*phi)-(35*Math.pow(e2,3)/3072)*Math.sin(6*phi));var x=k0*N*(A+(1-T+C)*Math.pow(A,3)/6+(5-18*T+T*T+72*C-58*ep2)*Math.pow(A,5)/120)+500000;var y=k0*(M+N*Math.tan(phi)*(A*A/2+(5-T+9*C+4*C*C)*Math.pow(A,4)/24+(61-58*T+T*T+600*C-330*ep2)*Math.pow(A,6)/720));return[x,y];}
+// ---- Peta ----
+var map=L.map('map',{zoomControl:false,tap:true,touchZoom:true,dragging:true,scrollWheelZoom:true,doubleClickZoom:false}).setView([4.29,98.06],13);
+L.control.zoom({position:'topright'}).addTo(map);L.control.scale({position:'bottomleft',imperial:false}).addTo(map);
+var hyb=L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',{subdomains:'0123',maxZoom:21,maxNativeZoom:20,attribution:'Google Hybrid'});
+var gmap=L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',{subdomains:'0123',maxZoom:21,maxNativeZoom:20,attribution:'Google Map'});
+var cur=hyb;cur.addTo(map);
+document.getElementById('baseSel').onchange=function(){if(cur&&map.hasLayer(cur))map.removeLayer(cur);cur=(this.value==='Map'?gmap:hyb);cur.addTo(map);};
+// ---- Panel Layer KML (PERSIS v3 asli, tidak diubah) ----
+var side=document.getElementById('side');L.DomEvent.disableClickPropagation(side);L.DomEvent.disableScrollPropagation(side);
+var mq=window.matchMedia('(max-width:700px),(max-height:520px)');
+function setCompact(){document.body.classList.toggle('compact',mq.matches);if(!mq.matches)document.body.classList.remove('sheet')}
+setCompact();if(mq.addEventListener)mq.addEventListener('change',setCompact);else if(mq.addListener)mq.addListener(setCompact);
+function closeSheet(){if(document.body.classList.contains('compact'))document.body.classList.remove('sheet')}
+document.getElementById('fabLayer').onclick=function(){document.body.classList.add('sheet')};
+document.getElementById('close').onclick=function(){document.body.classList.remove('sheet')};
+document.getElementById('min').onclick=function(){var b=document.getElementById('sbody');b.hidden=!b.hidden};
+var KML=(window.KML_LAYERS||[]);
+var roots=[],allP=[];
+function popupHtml(f){var p=f.properties||{},h='<div class="pp"><b>'+esc(p.name||'')+'</b>';
+if(p.description)h+='<div class="desc">'+clean(p.description)+'</div>';
+var rows=Object.keys(p).filter(function(k){return k!=='name'&&k!=='description'&&p[k]!==''&&p[k]!=null&&typeof p[k]!=='object'});
+if(rows.length)h+='<table>'+rows.map(function(k){return '<tr><td><b>'+esc(k)+'</b></td><td>'+esc(p[k])+'</td></tr>'}).join('')+'</table>';
+return h+'</div>'}
+function applyStyle(l,st){if(typeof l.eachLayer==='function'){l.eachLayer(function(x){applyStyle(x,st)});return}
+if(l instanceof L.Polygon)l.setStyle({stroke:st.stroke!==false,color:st.color,weight:st.weight,opacity:st.opacity,fill:st.fill!==false,fillColor:st.fillColor,fillOpacity:st.fillOpacity});
+else if(l instanceof L.Polyline)l.setStyle({color:st.color,weight:st.weight,opacity:st.opacity,fill:false});
+else if(l instanceof L.CircleMarker)l.setStyle({radius:5,color:'#fff',weight:1,fillColor:st.color,fillOpacity:.95})}
+function mkPoint(ll,st){if(st.icon&&st.icon.src){var sc=st.icon.scale||1,w=Math.max(8,Math.round(32*sc)),h=w,hot=st.icon.hot,ax=w/2,ay=h/2;if(hot){ax=hot[2]==='pixels'?hot[0]:hot[0]*w;ay=hot[3]==='pixels'?(h-hot[1]):(1-hot[1])*h}var m=L.marker(ll,{icon:L.icon({iconUrl:st.icon.src,iconSize:[w,h],iconAnchor:[ax,ay],popupAnchor:[0,-h/2]})});m.on('add',function(){var im=m._icon;if(im&&im.tagName==='IMG'&&!im._h){im._h=1;im.onerror=function(){m.setIcon(L.divIcon({className:'dot',html:'<span style="background:'+esc(st.color)+'"></span>',iconSize:[14,14]}))}}});return m}return L.circleMarker(ll,{radius:5})}
+function ensureLayer(n){if(n.layer)return n.layer;var f=n.src.features[n.d.i],st=n.src.styles[f.wg.s]||{};
+var g=L.geoJSON({type:'Feature',geometry:f.geometry,properties:{}},{pointToLayer:function(ft,ll){return mkPoint(ll,st)}});
+applyStyle(g,st);g.bindPopup(function(){return popupHtml(f)},{maxWidth:360});
+if(f.properties&&f.properties.name)g.bindTooltip(esc(f.properties.name),{sticky:true});n.layer=g;return g}
+function mk(d,parent,src){var n={d:d,t:d.t,parent:parent,src:src,on:d.v!==false,kids:[],layer:null,els:null,built:false,open:false};
+if(d.c)d.c.forEach(function(c){n.kids.push(mk(c,n,src))});
+if(d.t==='P'||d.t==='O'){n.cnt=1;if(d.t==='P')allP.push(n)}else n.cnt=n.kids.reduce(function(a,k){return a+k.cnt},0);return n}
+function eff(n){for(var x=n;x;x=x.parent)if(!x.on)return false;return true}
+function sync(n,pe){var e=pe&&n.on;if(n.t==='P'||n.t==='O'){if(e){var l=ensureLayer(n);if(!map.hasLayer(l))l.addTo(map)}else if(n.layer&&map.hasLayer(n.layer))map.removeLayer(n.layer)}else{for(var i=0;i<n.kids.length;i++)sync(n.kids[i],e)}}
+function dim(n){if(n.els)n.els.row.classList.toggle('dim',!eff(n));if(n.built)for(var i=0;i<n.kids.length;i++)dim(n.kids[i])}
+function bnds(n){var b=n.d.bb;return b?L.latLngBounds([[b[1],b[0]],[b[3],b[2]]]):null}
+function topOf(n){while(n.parent)n=n.parent;return n}
+function setOnChain(n){var ch=false;for(var x=n;x;x=x.parent){if(!x.on){x.on=true;ch=true;if(x.els)x.els.cb.checked=true}}if(ch){var t=topOf(n);sync(t,true);dim(t)}}
+function zoomTo(n){closeSheet();setOnChain(n);var b=bnds(n);if(b)map.fitBounds(b,{maxZoom:19,padding:[30,30]})}
+function goTo(n){closeSheet();setOnChain(n);var b=bnds(n);if(!b)return;map.fitBounds(b,{maxZoom:17,padding:[40,40],animate:false});if(n.t==='P'){var l=ensureLayer(n);try{l.openPopup(b.getCenter())}catch(e){}}}
+function iconFor(n){if(n.t==='O')return '🖼';var g=n.src.features[n.d.i].geometry.type;return g==='Point'?'●':g==='LineString'?'╱':g==='Polygon'?'▱':'◆'}
+function mkRow(n){var isF=(n.t==='F'||n.t==='D'),wrap=document.createElement('div'),row=document.createElement('div');row.className='row';
+var arr=document.createElement('span');arr.className='arr';var cb=document.createElement('input');cb.type='checkbox';cb.checked=n.on;
+var ico=document.createElement('span');ico.textContent=isF?'📁':iconFor(n);
+var lab=document.createElement('span');lab.className='lab';lab.textContent=n.d.n+(isF?' ('+n.cnt+')':'');
+row.appendChild(arr);row.appendChild(cb);row.appendChild(ico);row.appendChild(lab);wrap.appendChild(row);n.els={row:row,cb:cb};
+if(isF){var kd=document.createElement('div');kd.className='kids';wrap.appendChild(kd);
+var setOpen=function(o){n.open=o;arr.textContent=n.kids.length?(o?'▾':'▸'):'';kd.style.display=o?'':'none';if(o&&!n.built){n.built=true;n.kids.forEach(function(k){kd.appendChild(mkRow(k))});dim(n)}};
+arr.onclick=function(){setOpen(!n.open)};lab.onclick=function(){zoomTo(n)};setOpen(!!n.d.o)}
+else{lab.onclick=function(){goTo(n)}}
+cb.onchange=function(){n.on=cb.checked;sync(n,n.parent?eff(n.parent):true);dim(n)};return wrap}
+function setAll(n,v){n.on=v;if(n.els)n.els.cb.checked=v;n.kids.forEach(function(k){setAll(k,v)})}
+function fitKML(){var b=null;roots.forEach(function(r){var x=bnds(r);if(x)b=b?b.extend(x):x});if(b&&b.isValid())map.fitBounds(b.pad(.04))}
+document.getElementById('fitKML').onclick=fitKML;
+document.getElementById('allon').onclick=function(){roots.forEach(function(r){setAll(r,true);sync(r,true);dim(r)})};
+document.getElementById('alloff').onclick=function(){roots.forEach(function(r){setAll(r,false);sync(r,true);dim(r)})};
+document.getElementById('q').oninput=function(){var q=this.value.trim().toLowerCase(),res=document.getElementById('res');res.innerHTML='';if(q.length<2)return;var c=0;
+for(var i=0;i<allP.length&&c<50;i++){var n=allP[i];if(String(n.d.n).toLowerCase().indexOf(q)>=0){c++;var d=document.createElement('div');d.textContent=n.d.n;(function(n){d.onclick=function(){goTo(n)}})(n);res.appendChild(d)}}
+if(!c)res.textContent='Tidak ditemukan'};
+var totalKML=0;
+KML.forEach(function(src){try{var t=mk(src.tree,null,src);t.d.o=true;roots.push(t);document.getElementById('tree').appendChild(mkRow(t));sync(t,true);dim(t);totalKML+=src.feature_count||src.features.length;}catch(e){console.error(e)}});
+document.getElementById('kmlMeta').textContent=KML.length?(KML.map(function(s){return s.source+' ('+(s.feature_count||s.features.length)+' objek)'}).join(' | ')):'Tidak ada KML. Panel ini kosong karena KML_LAYERS.js = [].';
+// ---- Editor garis + penampang (pola 7B v2, tidak diubah) ----
+var pts=[],line=null,markers=[],selesai=false,hlIdx=-1,lastProf=[],lastKlik=[];
+function utmBounds(){var sw=utmToLatLon(GH.xmin,GH.ymin),ne=utmToLatLon(GH.xmax,GH.ymax);return L.latLngBounds([sw[0],sw[1]],[ne[0],ne[1]]);}
+try{map.fitBounds(utmBounds().pad(0.05));}catch(e){if(roots.length)fitKML();}
+function labelIdx(i){if(i===0)return 'A';if(i===pts.length-1&&pts.length>1)return 'B';return String(i+1);}
+function klikSTA(idx){var s=0;for(var i=0;i<idx;i++){var a=pts[i],b=pts[i+1];s+=Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.y-a.y)*(b.y-a.y));}return s;}
+function showPop(idx,sta,d){var z=biliner(d.x,d.y);var pop=document.getElementById('popInfo');pop.style.display='block';pop.innerHTML='<b>Titik '+labelIdx(idx)+' (klik ke-'+(idx+1)+')</b> &nbsp; | &nbsp; STA <b>'+Math.round(sta)+' m</b> &nbsp; | &nbsp; x <b>'+Math.round(d.x)+'</b> &nbsp; | &nbsp; y <b>'+Math.round(d.y)+'</b> &nbsp; | &nbsp; z <b>'+(z===null?'nodata':z.toFixed(2)+' m')+'</b>';}
+function highlight(idx){hlIdx=idx;markers.forEach(function(mk,j){var el=mk.getElement();if(el){var tip=el.querySelector('.leaflet-tooltip');if(tip)tip.classList.toggle('hl',j===idx);}});updateProfile();if(idx>=0&&pts[idx]){var d=pts[idx];showPop(idx,klikSTA(idx),d);}}
+function redrawLine(){if(line&&map.hasLayer(line))map.removeLayer(line);if(pts.length>=2){line=L.polyline(pts.map(function(p){return [p.lat,p.lon]}),{color:'#2563eb',weight:4}).addTo(map);}updateProfile();}
+function addMarker(p,i){var mk=L.marker([p.lat,p.lon],{draggable:true,autoPan:true}).addTo(map);mk.bindTooltip(labelIdx(i),{permanent:true,direction:'top',offset:[0,-12],className:'lbl'+(i===0?' a':(i===pts.length-1?' b':''))});mk.on('dragend',function(){var ll=mk.getLatLng();var uv=latLonToUtm(ll.lat,ll.lng);p.lat=ll.lat;p.lon=ll.lng;p.x=uv[0];p.y=uv[1];refreshLabels();redrawLine();});mk.on('click',function(){var idx=pts.indexOf(p);if(idx>=0)highlight(idx);});markers.push(mk);return mk;}
+function refreshLabels(){markers.forEach(function(mk,i){var tt=mk.getTooltip();if(tt)tt.setContent(labelIdx(i));var el=mk.getElement();if(el){var tip=el.querySelector('.leaflet-tooltip');if(tip){tip.classList.remove('a','b','hl');tip.classList.add('lbl');if(i===0)tip.classList.add('a');else if(i===pts.length-1)tip.classList.add('b');if(i===hlIdx)tip.classList.add('hl');}}});}
+function addPoint(latlon){if(selesai){alert('Garis sudah selesai. Klik Hapus untuk gambar baru, atau seret titik untuk edit.');return;}var uv=latLonToUtm(latlon.lat,latlon.lng);var p={lat:latlon.lat,lon:latlon.lng,x:uv[0],y:uv[1]};pts.push(p);addMarker(p,pts.length-1);refreshLabels();redrawLine();info.textContent='Titik '+labelIdx(pts.length-1)+' ditambah. Tap lagi untuk titik berikutnya. Tap 2x / Selesai untuk tutup garis.';}
+map.on('click',function(e){addPoint(e.latlng);});map.on('dblclick',function(){finishLine();});
+function finishLine(){if(pts.length<2){alert('Minimal 2 titik dulu. Tap peta 2x.');return;}selesai=true;document.getElementById('sheet').classList.add('open');info.textContent='Garis selesai ('+pts.length+' titik). Seret titik untuk edit. Penampang di bawah sudah terbentuk.';updateProfile();}
+function sampleProfile(){if(pts.length<2)return[];var out=[];var sta=0;for(var i=0;i<pts.length-1;i++){var a=pts[i],b=pts[i+1];var dx=b.x-a.x,dy=b.y-a.y;var seg=Math.sqrt(dx*dx+dy*dy);var n=Math.max(1,Math.round(seg/5));for(var k=0;k<n;k++){var t=k/n;var x=a.x+dx*t,y=a.y+dy*t;var z=biliner(x,y);out.push({sta:sta+seg*t,x:x,y:y,z:z});}sta+=seg;}var last=pts[pts.length-1];out.push({sta:sta,x:last.x,y:last.y,z:biliner(last.x,last.y)});return out;}
+function klikList(){var arr=[];var s=0;pts.forEach(function(p,i){if(i>0){var a=pts[i-1];s+=Math.sqrt((p.x-a.x)*(p.x-a.x)+(p.y-a.y)*(p.y-a.y));}arr.push({idx:i,label:labelIdx(i),sta:s,x:p.x,y:p.y,z:biliner(p.x,p.y)});});return arr;}
+function updateProfile(){var prof=sampleProfile();lastProf=prof;lastKlik=klikList();var cv=document.getElementById('cvProf');var ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);if(prof.length<2){document.getElementById('stPanjang').textContent='-';document.getElementById('stTitik').textContent=pts.length;document.getElementById('stZmin').textContent='-';document.getElementById('stZmax').textContent='-';return;}var xs=prof.map(function(p){return p.sta});var zs=prof.map(function(p){return p.z}).filter(function(v){return v!==null});var xmin=Math.min.apply(null,xs),xmax=Math.max.apply(null,xs);var ymin=zs.length?Math.min.apply(null,zs)-1:0,ymax=zs.length?Math.max.apply(null,zs)+1:1;function X(v){return 40+(v-xmin)/((xmax-xmin)||1)*(cv.width-60);}function Y(v){return cv.height-34-(v-ymin)/(ymax-ymin||1)*(cv.height-64);}ctx.strokeStyle='#ddd';ctx.beginPath();ctx.moveTo(40,10);ctx.lineTo(40,cv.height-34);ctx.lineTo(cv.width-10,cv.height-34);ctx.stroke();ctx.fillStyle='#666';ctx.font='11px sans-serif';ctx.fillText(ymax.toFixed(1)+' m',2,14);ctx.fillText(ymin.toFixed(1)+' m',2,cv.height-36);ctx.fillText('A',36,cv.height-14);ctx.fillText('B',cv.width-18,cv.height-14);ctx.strokeStyle='#2563eb';ctx.lineWidth=2;ctx.beginPath();var started=false;prof.forEach(function(pt){if(pt.z===null)return;var xx=X(pt.sta),yy=Y(pt.z);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});ctx.stroke();lastKlik.forEach(function(k){var xx=X(k.sta);ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle=(k.idx===hlIdx?'#f59e0b':'#94a3b8');ctx.lineWidth=(k.idx===hlIdx?2:1);ctx.beginPath();ctx.moveTo(xx,10);ctx.lineTo(xx,cv.height-34);ctx.stroke();ctx.restore();if(k.z!==null){var yy=Y(k.z);ctx.beginPath();ctx.arc(xx,yy,(k.idx===hlIdx?7:5),0,2*Math.PI);ctx.fillStyle=(k.idx===hlIdx?'#f59e0b':'#dc2626');ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#0b3d5e';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(k.label,xx,Math.max(12,yy-10));ctx.textAlign='left';}});document.getElementById('stPanjang').textContent=fmt(xmax);document.getElementById('stTitik').textContent=pts.length;document.getElementById('stZmin').textContent=zs.length?fmt(Math.min.apply(null,zs)):'-';document.getElementById('stZmax').textContent=zs.length?fmt(Math.max.apply(null,zs)):'-';document.getElementById('sheetSub').textContent='Panjang '+fmt(xmax)+' m | '+pts.length+' titik klik | z '+(zs.length?fmt(Math.min.apply(null,zs))+' - '+fmt(Math.max.apply(null,zs))+' m':'-')+' | CRS '+GH.crs;var tb=document.getElementById('tbProf');tb.innerHTML='';lastKlik.forEach(function(k){var tr=document.createElement('tr');tr.className='klik';tr.innerHTML='<td>● Titik '+k.label+'</td><td>'+Math.round(k.sta)+'</td><td>'+Math.round(k.x)+'</td><td>'+Math.round(k.y)+'</td><td>'+(k.z===null?'nodata':k.z.toFixed(2))+'</td>';tr.onclick=function(){highlight(k.idx);};tb.appendChild(tr);});prof.forEach(function(pt,i){if(i%4!==0&&i!==prof.length-1)return;var isKlik=lastKlik.some(function(k){return Math.abs(k.sta-pt.sta)<0.01});if(isKlik)return;var tr=document.createElement('tr');tr.innerHTML='<td>· Sampling</td><td>'+Math.round(pt.sta)+'</td><td>'+Math.round(pt.x)+'</td><td>'+Math.round(pt.y)+'</td><td>'+(pt.z===null?'nodata':pt.z.toFixed(2))+'</td>';tb.appendChild(tr);});}
+document.getElementById('cvProf').addEventListener('click',function(e){if(!lastProf.length)return;var rect=this.getBoundingClientRect();var px=(e.clientX-rect.left)/rect.width*this.width;var xmin=Math.min.apply(null,lastProf.map(function(p){return p.sta})),xmax=Math.max.apply(null,lastProf.map(function(p){return p.sta}));var staTap=xmin+(px-40)/((this.width-60)||1)*(xmax-xmin);var bestK=null,bestD=1e9;lastKlik.forEach(function(k){var d=Math.abs(k.sta-staTap);if(d<bestD){bestD=d;bestK=k;}});if(bestK&&bestD<Math.max(20,(xmax-xmin)*0.03)){highlight(bestK.idx);return;}var best=null,bd=1e9;lastProf.forEach(function(pt){var d=Math.abs(pt.sta-staTap);if(d<bd){bd=d;best=pt;}});if(best){var pop=document.getElementById('popInfo');pop.style.display='block';pop.innerHTML='<b>Sampling</b> &nbsp; | &nbsp; STA <b>'+Math.round(best.sta)+' m</b> &nbsp; | &nbsp; x <b>'+Math.round(best.x)+'</b> &nbsp; | &nbsp; y <b>'+Math.round(best.y)+'</b> &nbsp; | &nbsp; z <b>'+(best.z===null?'nodata':best.z.toFixed(2)+' m')+'</b>';hlIdx=-1;updateProfile();}});
+document.getElementById('btnTambah').onclick=function(){selesai=false;info.textContent='Mode tambah titik. Tap peta untuk tambah titik.';};
+document.getElementById('btnSelesai').onclick=function(){finishLine();};
+document.getElementById('btnUndo').onclick=function(){if(!pts.length)return;var mk=markers.pop();if(mk)map.removeLayer(mk);pts.pop();selesai=false;hlIdx=-1;refreshLabels();redrawLine();};
+document.getElementById('btnHapus').onclick=function(){if(!confirm('Hapus semua titik garis?'))return;markers.forEach(function(m){map.removeLayer(m)});markers=[];pts=[];selesai=false;hlIdx=-1;if(line)map.removeLayer(line);line=null;document.getElementById('popInfo').style.display='none';updateProfile();info.textContent='Garis dihapus. Tap peta untuk gambar baru.';};
+document.getElementById('btnGPS').onclick=function(){if(!navigator.geolocation){alert('GPS tidak didukung');return;}navigator.geolocation.getCurrentPosition(function(pos){var ll=[pos.coords.latitude,pos.coords.longitude];L.circleMarker(ll,{radius:8,color:'#059669'}).addTo(map).bindPopup('Lokasi Saya').openPopup();map.setView(ll,17);},function(e){alert('GPS gagal: '+e.message+' - izinkan lokasi di browser');});};
+document.getElementById('btnSheet').onclick=function(){document.getElementById('sheet').classList.toggle('open');};
+document.getElementById('sheetClose').onclick=function(){document.getElementById('sheet').classList.remove('open');};
+document.getElementById('btnSimpan').onclick=function(){if(pts.length<2){alert('Gambar garis dulu (minimal 2 titik).');return;}var prof=sampleProfile();var klik=klikList();var out={crs:GH.crs,header:GH,garis_klik:klik.map(function(k){return{no:k.idx+1,label:k.label,sta_m:Math.round(k.sta*100)/100,x:Math.round(k.x*100)/100,y:Math.round(k.y*100)/100,z_m:(k.z===null?null:Math.round(k.z*100)/100)}}),penampang_sampling:prof.map(function(p){return{sta_m:Math.round(p.sta*100)/100,x:Math.round(p.x*100)/100,y:Math.round(p.y*100)/100,z_m:(p.z===null?null:Math.round(p.z*100)/100)}}),panjang_m:prof.length?Math.round(prof[prof.length-1].sta*100)/100:0};var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='EDITED_GARIS.json';a.click();var csv='Jenis,STA_m,x,y,z_m\n'+klik.map(function(k){return 'Titik_'+k.label+','+Math.round(k.sta*100)/100+','+Math.round(k.x*100)/100+','+Math.round(k.y*100)/100+','+(k.z===null?'':Math.round(k.z*100)/100)}).join('\n')+'\n'+prof.map(function(p){return 'Sampling,'+Math.round(p.sta*100)/100+','+Math.round(p.x*100)/100+','+Math.round(p.y*100)/100+','+(p.z===null?'':Math.round(p.z*100)/100)}).join('\n');var b2=new Blob([csv],{type:'text/csv'});var a2=document.createElement('a');a2.href=URL.createObjectURL(b2);a2.download='EDITED_PENAMPANG.csv';a2.click();alert('Tersimpan: EDITED_GARIS.json + EDITED_PENAMPANG.csv di folder Download HP.');};
+info.textContent='EDITOR v3.2 siap. GRID ('+GH.crs+' | '+GH.ncols+'x'+GH.nrows+') + KML ('+KML.length+' file, '+totalKML+' objek). Tap peta untuk gambar garis A→B. Tombol Layer untuk panel KML. Tap titik di peta / grafik untuk STA (x,y,z).';
+})();
+</script></body></html>
